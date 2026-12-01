@@ -142,7 +142,7 @@ export default class Picker extends View {
   }
 
   glyph(t, st) {
-    if (st === "working") return div().w(14).flex_none().text_size(16).font_family("Maple Mono CN").font_weight(700).text_color(t.working).frames(SPIN, 90).child(SPIN[0]); /* picker-title: a braille character spinner, matching agents-title (was a ring icon) */
+    if (st === "working") return div().w(14).flex_none().text_size(16).font_family("Maple Mono NF CN").font_weight(700).text_color(t.working).frames(SPIN, 90).child(SPIN[0]); /* picker-title: a braille character spinner, matching agents-title (was a ring icon) */
     if (st === "done") return svg("mods/workspace-chrome/circle-check.svg").size(12).flex_none().text_color(t.done); /* picker-title: done a check, blocked !, matching agents-title */
     return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st === "blocked" ? "!" : st ? "●" : "·");
   }
