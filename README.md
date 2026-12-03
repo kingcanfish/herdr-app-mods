@@ -22,7 +22,7 @@ A set of customizations for the [Herdr](https://herdr.dev) desktop app (the herd
 
 - **Grouped by space** by default, each row showing the agent's session title (e.g. Claude Code's terminal title) instead of the folder name.
 - **Within each space**, agents sort by urgency, then by latest activity: needs you, done, working, idle; in each of those, the most recent status change comes first. Spaces keep their order.
-- In the Priority view, the **title leads** and the space name follows, dimmed, so the title is no longer cut off.
+- In the Priority view, rows show **only the title**, without the space name, so the title is no longer cut off. Pinned rows in the grouped view still add the space name after the title, dimmed.
 - **Folding a remote machine in Spaces folds its agents too.** Pinned agents and agents that need you stay visible.
 - The working spinner is a character spinner, 8-dot braille `⣾⣽⣻⢿⡿⣟⣯⣷` in Maple Mono NF CN at 16 px bold, instead of a turning ring icon. It uses Herdr's native `.frames()` (90 ms a frame), so it costs no timer. The search picker, tab strip and pane header use the same spinner.
 
