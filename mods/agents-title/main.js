@@ -384,9 +384,9 @@ export default class Agents extends View {
             cx.notify();
           })).child(pic)))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
-          // agents-title: the session title leads and takes the room; the space follows, dim.
+          // agents-title: the session title leads and takes the room; a pinned row outside Priority adds its space, dim.
           .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.muted : t.foreground).when(a.status === "done", el => el.font_semibold()).child(name)) /* agents-title: a done title reads bold, like unread mail, until you look */
-          .when(full && Boolean(more) && Boolean(a.space_name), el => el.child(div().flex_none().max_w(90).truncate().text_color(t.dim).child(`\u00b7 ${a.space_name}`))))
+          .when(isPinned && !byPriority && Boolean(more) && Boolean(a.space_name), el => el.child(div().flex_none().max_w(90).truncate().text_color(t.dim).child(`\u00b7 ${a.space_name}`))))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
