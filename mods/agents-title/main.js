@@ -463,8 +463,8 @@ export default class Agents extends View {
       ? list.flatMap(withKids)
       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
     // agents-title: the pinned block: any machine's pinned agents, each saying which machine, in a
-    // plain frame of its own above the machine tabs, so it doesn't read as the open machine's.
-    const pinBlock = split && !collapsed && pinned.length ? v_flex().id("ag-pinned").flex_none().mx(8).mt(10).px(4).pb(4)
+    // plain frame of its own between the machine tabs and the machine's frame, so it doesn't read as the open machine's.
+    const pinBlock = split && !collapsed && pinned.length ? v_flex().id("ag-pinned").flex_none().mx(8).mt(6).px(4).pb(4)
       .rounded(8).border_1().border_color(t.border).bg(t.hover)
       .child(h_flex().h(26).px(8).gap(6).items_center().text_size(11).font_medium().text_color(t.dim)
         .child(svg("mods/workspace-chrome/pin.svg").size(12).flex_none())
@@ -472,9 +472,9 @@ export default class Agents extends View {
         .child(div().child(String(pinned.length))))
       .children(pinned.flatMap(withKids)) : null;
 
-    // agents-title: the machine tabs, under the title, in step with the Spaces tabs (a click opens that
-    // machine in both). Each counts its machine's agents that need you (!), are done (✓) or work (⣾);
-    // all tabs are the same width, as in Spaces.
+    // agents-title: the machine tabs, the only ones: a bar of their own between the Spaces frame and
+    // this list's frame, and a click opens that machine in both. Each counts its
+    // machine's agents that need you (!), are done (✓) or work (⣾); all tabs are the same width.
     const sortButton = () => div()
       .id("ag-sort")
       .text_size(11)
@@ -497,7 +497,7 @@ export default class Agents extends View {
           .child(div().text_size(13).font_family("Maple Mono NF CN").font_weight(700).frames(SPIN, 90).child(SPIN[0])).child(String(n("working"))),
       ].filter(Boolean);
     };
-    // It takes the place of the "Agents" title, with the sort button at its end, lined up with the Spaces tabs.
+    // It takes the place of the "Agents" title, with new space (on the open machine) and sort at its end.
     const tally = (m) => {
       const mine = everyone.filter((a) => machineOf(a) === m);
       const parts = [["blocked", "need you"], ["done", "done"], ["working", "working"]]
@@ -506,10 +506,11 @@ export default class Agents extends View {
     };
     // When a tab's name and counts won't fit on one line, the counts go under the name, on every tab
     // so the strip stays even. A guess from the sidebar's width: about 7 px a letter, 22 px a count.
-    const tabWidth = ((find(layout(), "sidebar")?.size?.px ?? 300) - 16 - 8 - 24 - 3 * tabsInfo?.list?.length) / Math.max(1, tabsInfo?.list?.length ?? 1);
-    const tall = split && tabsInfo.list.some((x) => 10 + 18 + 5 + [...(x.m ?? "Local")].length * 7 + counts(x.m).length * 22 > tabWidth);
-    const strip = split && !collapsed ? h_flex().id("agent-machines").flex_none().mx(8).mt(pinBlock ? 8 : 10).h(tall ? 48 : 36).px(4).gap(3).items_center().text_size(12)
-      .rounded_t(8).border_1().border_b(0).border_color(frame).bg(hue + "1a")
+    const tabWidth = ((find(layout(), "sidebar")?.size?.px ?? 300) - 16 - 8 - 2 * 24 - 3 * (tabsInfo?.list?.length + 1)) / Math.max(1, tabsInfo?.list?.length ?? 1);
+    // A tab with nothing to count just truncates its name.
+    const tall = split && tabsInfo.list.some((x) => counts(x.m).length > 0 && 10 + 18 + 5 + [...(x.m ?? "Local")].length * 7 + counts(x.m).length * 22 > tabWidth);
+    const strip = split && !collapsed ? h_flex().id("agent-machines").flex_none().mx(8).h(tall ? 48 : 36).px(4).gap(3).items_center().text_size(12)
+      .rounded(8).border_1().border_color(frame).bg(hue + "1a")
       .children(tabsInfo.list.map((x) => {
         const on = x.m === openMachine;
         const c = counts(x.m).map((e) => e.font_weight(400));
@@ -518,7 +519,7 @@ export default class Agents extends View {
           .child(svg(`mods/workspace-chrome/${x.m ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(hueOf(x)))
           .child(div().absolute().right(-3).bottom(-3).size(8).rounded(4).border_2().border_color(t.chrome).bg(x.connected ? t.ansi2 : t.dim));
         return h_flex().id(`agm-${x.m ?? "local"}`).flex_1().min_w(0).h(tall ? 40 : 26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
-          .tooltip(`${x.m ?? "This computer"}: ${everyone.filter((a) => machineOf(a) === x.m).length} agents` + tally(x.m))
+          .tooltip(`${x.tip ?? x.m ?? "This computer"}\n${x.spaces ?? 0} spaces, ${everyone.filter((a) => machineOf(a) === x.m).length} agents` + tally(x.m))
           .when(on, (el) => el.bg(hueOf(x) + "38").text_color(t.foreground).font_semibold())
           .when(!on, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click(() => setShared("machines.open", { m: x.m })))
@@ -528,14 +529,16 @@ export default class Agents extends View {
             .child(name)
             .when(c.length > 0, (el) => el.child(h_flex().h(14).gap(6).items_center().text_size(11).children(c))))); // nothing to count: the name sits in the middle
       }))
+      .child(div().id("ag-space-new").size(24).flex_none().flex().items_center().justify_center().rounded(6)
+        .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(`New space on ${openMachine ?? "this computer"}`)
+        .on_click(() => run("space.new", { machine: openMachine ?? "" })).child(svg("mods/workspace-chrome/plus.svg").size(14)))
       .child(h_flex().size(24).flex_none().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover)).child(sortButton())) : null;
 
     return v_flex()
       .size_full()
       .min_h(0)
       .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
+      .when(!strip, (el) => el.border_t(1).border_color(t.border)) // agents-title: with tabs, the frames keep the lists apart
       .text_size(13)
       .when(!collapsed && !strip, (el) =>
         el.child(
@@ -555,9 +558,9 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .when(Boolean(strip), (el) => el
-        .when(Boolean(pinBlock), (el) => el.child(pinBlock))
         .child(strip)
-        .child(v_flex().flex_shrink(1).min_h(0).mx(8).mb(8).border_1().border_t(0).border_color(frame).rounded_b(8).bg(hue + "0d").py(4)
+        .when(Boolean(pinBlock), (el) => el.child(pinBlock))
+        .child(v_flex().flex_shrink(1).min_h(0).mx(8).mt(6).mb(8).border_1().border_color(frame).rounded(8).bg(hue + "0d").py(4)
           .when(rows.length === 0, (el) => el.child(div().px(8).py(4).text_size(12).text_color(t.dim).child(`No agents on ${openMachine ?? "this computer"}.`)))
           .child(v_flex().id("ag-list").flex_shrink(1).min_h(0).px(4).overflow_y_scrollbar().mode("always").children(rows))))
       .when(!strip, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows)))

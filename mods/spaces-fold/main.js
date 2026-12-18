@@ -376,10 +376,10 @@ export default class Spaces extends View {
   }
 
   // spaces-fold: machines as tabs (was a foldable header per machine). Once a machine other than this
-  // computer is known, a band of tabs, one per machine, sits on top of a frame holding the open
-  // machine's spaces, both in its color. The open tab follows the active space to its machine;
-  // clicking a tab only looks, it doesn't switch spaces. A tab not open says when its machine
-  // needs you (!) or has something done (✓).
+  // computer is known, only the open machine's spaces show, in a frame in its color. The tabs, one
+  // per machine, are drawn once, by agents-title, between this list and the Agents list; this copy
+  // publishes them (shared "machines.tabs") and keeps which one is open. The open tab follows the
+  // active space to its machine; clicking a tab only looks, it doesn't switch spaces.
   grouped(t, collapsed) {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
@@ -420,7 +420,6 @@ export default class Spaces extends View {
         hue: !connected ? t.dim : m ? MARK.ansi5 : MARK.ansi4,
       };
     });
-    this.publishTabs({ open, list: info.map(x => ({ m: x.m, connected: x.connected })) });
     const at = info.find(x => x.m === open);
     const frame = at.hue + "80";
     const dot = (x, ring) => div().absolute().right(-3).bottom(-3).size(8).rounded(4).border_2().border_color(ring).bg(x.connected ? t.ansi2 : t.dim);
@@ -428,6 +427,9 @@ export default class Spaces extends View {
       ? div().flex_none().text_size(11).font_bold().text_color(tone(t, x.status)).child(glyph(x.status)) : null;
     const describe = (x) => (x.m ?? "This computer") + (x.login ? ` · needs a login: run ${x.login}` : x.m ? ` · ${x.connected ? "connected" : x.state}` : "")
       + (x.status === "blocked" ? " · needs you" : x.status === "done" ? " · done" : "");
+    // The tab strip itself is drawn by the agents list, between the two lists: it gets each machine's
+    // space count and description from here.
+    this.publishTabs({ open, list: info.map(x => ({ m: x.m, connected: x.connected, spaces: x.mine.length, tip: describe(x) })) });
     const pick = (x) => (_e, cx) => {
       if (collapsed && x.login && x.m === open) { run("app.settings", { section: "machines" }); return; }
       this.setTab(x.m);
@@ -484,36 +486,9 @@ export default class Spaces extends View {
       return { band: v_flex().flex_none().children([...icons, rule]), rows: body };
     }
 
-    // The band: a tab per machine, all the same width, so switching moves nothing. The open one shows
-    // its name and space count; the others show their name too when there's room.
-    // Names on the other tabs only when they'd fit: three machines in a sidebar 290 px or wider.
-    const roomy = names.length <= 3 && (find(layout(), "sidebar")?.size?.px ?? 300) >= 290;
-    const tab = (x) => {
-      const on = x.m === open;
-      const tile = div().relative().size(18).flex_none().rounded(5).bg(x.hue + "40").flex().items_center().justify_center()
-        .child(svg(`mods/workspace-chrome/${x.m ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(x.hue))
-        .child(dot(x, t.chrome));
-      return h_flex().id(`machine-${x.m ?? "local"}`).flex_1().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
-        .tooltip(describe(x))
-        .when(on, el => el.bg(x.hue + "38").text_color(t.foreground).font_semibold())
-        .when(!on, el => el.text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)))
-        .on_click(pick(x))
-        .child(tile)
-        .when(on || roomy, el => el.child(div().min_w(0).truncate().child(x.m ?? "Local"))) // the tooltip says "This computer"
-        .when(on && x.mine.length > 0, el => el.child(div().flex_none().text_size(11).font_weight(400).text_color(t.dim).child(String(x.mine.length))))
-        .when(!on, el => el.when(Boolean(mark(x)), el => el.child(mark(x))));
-    };
-    // The band stays put above the list (it takes the place of the "Spaces" title), with the
-    // new-space button at its end; the list scrolls in a frame under it.
-    const plus = div().id("space-new").size(24).flex_none().flex().items_center().justify_center().rounded(6)
-      .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(`New space on ${open ?? "this computer"}`)
-      .on_click(() => run("space.new", { machine: open ?? "" })).child(svg("mods/workspace-chrome/plus.svg").size(14));
-    const band = h_flex().id("machine-tabs").flex_none().mx(8).mt(8).h(36).px(4).gap(3).items_center().text_size(12.5)
-      .rounded_t(8).border_1().border_b(0).border_color(frame).bg(at.hue + "1a")
-      .children(info.map(tab))
-      .child(plus);
+    // spaces-fold: no band here: the one tab strip sits between Spaces and Agents, drawn by agents-title.
     if (first >= 0) this.activeAt = notes.length + first;
-    return { band, hue: at.hue, frame, rows: body };
+    return { split: true, hue: at.hue, frame, rows: body };
   }
 
   // spaces-fold: which machine's tab is open. It moves to the active space's machine whenever the
@@ -720,7 +695,7 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     this.byAgent = agentGroups(agents()); // spaces-fold: read once per render, used by every row
-    const { band, hue, frame, rows: list } = this.grouped(t, collapsed);
+    const { split, band, hue, frame, rows: list } = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
     if (active !== this.revealed || this.activeAt !== this.revealedAt) {
@@ -734,10 +709,10 @@ export default class Spaces extends View {
       .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
       .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
       .children(list);
-    // spaces-fold: with machine tabs, the tabs are the title and the list scrolls in a frame under them.
-    if (band && !collapsed) return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(band)
-      .child(v_flex().flex_shrink(1).min_h(0).mx(8).mb(10).border_1().border_t(0).border_color(frame).rounded_b(8).bg(hue + "0d").pt(4).pb(4)
+    // spaces-fold: with machines, the list scrolls in a frame of its own; the machine tabs
+    // (agents-title's, at the top of the next block) sit under it, and the Agents frame under them.
+    if (split && !collapsed) return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
+      .child(v_flex().flex_1().min_h(0).mx(8).mt(8).mb(6).border_1().border_color(frame).rounded(8).bg(hue + "0d").py(4)
         .child(scroller.flex_shrink(1).px(4)));
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
