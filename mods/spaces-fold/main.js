@@ -397,9 +397,19 @@ export default class Spaces extends View {
       const folded = this.folded.has(m);
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(26).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
-        .cursor_pointer().hover(s => s.bg(t.hover))
+      // spaces-fold: the machine's icon on a tinted tile (blue here, purple remote, grey away), its
+      // connection dot on the tile's corner (was a separate dot by the chevron).
+      const hue = !connected ? t.dim : m ? MARK.ansi5 : MARK.ansi4;
+      const frame = hue + "80"; // spaces-fold: the header band and the open machine's frame take its color
+      const tile = div().relative().size(19).flex_none().rounded(5).bg(hue + "40").flex().items_center().justify_center()
+        .child(icon.text_color(hue))
+        .child(div().absolute().right(-3).bottom(-3).size(8).rounded(4).border_2().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim));
+      // spaces-fold: a bigger, brighter machine header on a bordered band (was 26 px high, 11 px dim text)
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(collapsed ? 26 : 30).flex_none().px(collapsed ? 0 : 6).pr(collapsed ? 0 : 5).gap(8).items_center()
+        .text_size(collapsed ? 11 : 12.5).text_color(collapsed ? t.dim : t.foreground)
+        .when(!collapsed, el => el.mt(6).mb(2).rounded(7).bg(hue + "1f").border_1().border_color(frame).font_semibold().hover(s => s.bg(t.selected)))
+        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).hover(s => s.bg(t.hover)).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+        .cursor_pointer()
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
@@ -409,9 +419,11 @@ export default class Spaces extends View {
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
           .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
-        .when(!collapsed, el => el.child(icon))
+        .when(!collapsed, el => el.child(tile))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
+        .when(!collapsed, el => el.child(h_flex().flex_1().min_w(0).gap(6).items_center()
+            .child(div().min_w(0).truncate().child(m ?? "This computer"))
+            .when(mine.length > 0, el => el.child(div().flex_none().text_size(11).font_weight(400).text_color(t.dim).child(String(mine.length))))) // spaces-fold: how many spaces it has
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
@@ -420,10 +432,10 @@ export default class Spaces extends View {
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).size(20).flex_none().flex().items_center().justify_center().rounded(5)
+            .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(`New space on ${m ?? "this computer"}`)
+            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child(svg("mods/workspace-chrome/plus.svg").size(12))))
+          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(12).flex_none().text_color(t.dim)));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
@@ -441,7 +453,15 @@ export default class Spaces extends View {
             .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      const body = [...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
+      // spaces-fold: an open machine's header and its rows share one frame. Each row is wrapped in a
+      // slice of it (sides; the last one closes it), so the list's direct children stay one per row.
+      const framed = !collapsed && body.length > 0;
+      const slice = (el, i) => v_flex().flex_none().border_x(1).border_color(frame).bg(hue + "0d").px(4)
+        .when(i === 0, s => s.pt(4))
+        .when(i === body.length - 1, s => s.pb(4).mb(4).border_b(1).rounded_b(7))
+        .child(el);
+      const items = [cell(framed ? head.mb(0).rounded_b(0) : head), ...(framed ? body.map(slice) : body)];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
