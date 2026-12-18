@@ -227,7 +227,15 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    let list = agents();
+    // agents-title: a pin clicked here shows at once; Herdr's own list catches up a moment later
+    // (about 0.2-0.4 s). Dropped once it agrees, or after 2 s if the pin didn't take.
+    this.pinNow ??= {};
+    let list = agents().map((a) => {
+      const o = this.pinNow[a.address];
+      if (!o) return a;
+      if (a.pinned === o.pinned || Date.now() - o.at > 2000) { delete this.pinNow[a.address]; return a; }
+      return { ...a, pinned: o.pinned };
+    });
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     this.migratePins(all);
@@ -366,6 +374,8 @@ export default class Agents extends View {
         .on_click((_e, cx) => {
           cx.stop_propagation();
           run("terminal.pin", { terminal: a.address, pinned: !isPinned });
+          this.pinNow[a.address] = { pinned: !isPinned, at: Date.now() };
+          cx.timer.after(2100, (cx) => cx.notify()); // a pin that didn't take goes back
           // The row moves away from under the pointer, and no hover-out comes.
           this.hovered = null;
           cx.notify();
