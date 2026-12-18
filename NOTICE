@@ -11,15 +11,17 @@ Changes:
   - Default sort is "Grouped by space" instead of "Priority".
   - In grouped view, agents within a space sort by status rank, then by
     latest status change.
+  - Agents on machines listed in shared("machines.folded") (spaces-fold:
+    the machines whose tab isn't open) are hidden, except pinned agents
+    and agents whose status is blocked.
   - In priority/pinned rows, the agent's title leads and the space name
     follows, dimmed.
-  - Agents on machines listed in shared("machines.folded") are hidden,
-    except pinned agents and agents whose status is blocked.
   - The working spinner turns every 2000 ms instead of 900 ms.
 
 - mods/spaces-fold/main.js (from Herdr's `spaces` mod)
-  - Publishes the folded machines to shared("machines.folded") on start
-    and whenever a machine is folded or unfolded.
+  - Shows machines as tabs, one machine's spaces at a time (was a
+    foldable header per machine), with machine-next / machine-prev commands,
+    and publishes the machines whose tab isn't open to shared("machines.folded").
 
 - mods/picker-title/main.js (from Herdr's `picker` mod)
   - Labels an unnamed tab by its lead agent's live title, using the same

@@ -238,8 +238,8 @@ export default class Agents extends View {
     // it, it gets no row of its own, unless it's pinned.
     const nested = new Set(collapsed ? [] : list.flatMap((a) => this.tree(all, a.address).map((s) => s.t.address)));
     list = list.filter((a) => a.pinned || !nested.has(a.address));
-    // agents-title: a machine folded in the Spaces list (spaces-fold publishes it) folds its agents too;
-    // pinned agents and ones that need you stay. This computer is null, as in spaces.
+    // agents-title: machines whose tab isn't open in the Spaces list (spaces-fold publishes them) fold their
+    // agents too; pinned agents and ones that need you stay. This computer is null, as in spaces.
     const foldedMachines = new Set(shared("machines.folded") ?? []);
     if (foldedMachines.size) list = list.filter((a) => a.pinned || a.status === "blocked" || !foldedMachines.has(a.address.includes("/") ? a.address.split("/")[0] : null));
     const tabCounts = new Map();

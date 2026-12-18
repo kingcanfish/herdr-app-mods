@@ -64,7 +64,9 @@
     "cmd-ctrl-w": "space.close",
     "cmd-r": "tab.rename",
     "cmd-left": "tab.prev",
-    "cmd-right": "tab.next"
+    "cmd-right": "tab.next",
+    "cmd-shift-left": "spaces-fold.machine-prev",
+    "cmd-shift-right": "spaces-fold.machine-next"
   },
   "terminal": {
     "cmd-f": "terminal.search",

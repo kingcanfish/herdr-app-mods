@@ -9,12 +9,12 @@ A set of customizations for the [Herdr](https://herdr.dev) desktop app (the herd
 | Path | What it does |
 |---|---|
 | `mods/agents-title/` | A modified copy of Herdr's **Agents** sidebar list (see below). |
-| `mods/spaces-fold/` | A copy of Herdr's **Spaces** list that also publishes which machines are folded, so the Agents list can fold with it. After each space's name it shows an icon and count per kind of agent in it (e.g. Claude Code ×2, agy ×1), colored by the most urgent one. A branch other than main/master, and ahead/behind, go on a second line under the name. Each machine's header is larger and brighter, on a bordered band: the machine icon sits on a tinted tile (blue for this computer, purple for a remote one, grey when away) with its connection dot on the corner, and the name is followed by how many spaces it has. An open machine's spaces sit in one frame with its header, drawn in the machine's color. |
+| `mods/spaces-fold/` | A copy of Herdr's **Spaces** list. Once a machine other than this computer is known, machines are **tabs** along the top (Local, then remote ones), and only the open machine's spaces show, in a frame in its color: blue for this computer, purple for a remote one, grey when away. Each tab has the machine's icon with its connection dot; the open one adds its space count, and the others show `!` or `✓` when something on that machine needs you or is done. The tab follows the active space when it moves to another machine; clicking a tab only shows that machine's spaces. Cmd+Shift+Left/Right goes to the machine before/after and its last-used space. The `+` next to Spaces makes a space on the open machine. The Agents list folds the agents of the machines whose tab isn't open. After each space's name it shows an icon and count per kind of agent in it (e.g. Claude Code ×2, agy ×1), colored by the most urgent one. A branch other than main/master, and ahead/behind, go on a second line under the name. |
 | `mods/picker-title/` | A copy of Herdr's search **picker** that labels and matches unnamed tabs by their agent's title, as the tab strip does, instead of by tab number. |
 | `mods/workspace-chrome-title/` | A copy of Herdr's sidebar header and footer whose search button opens `picker-title`. |
 | `mods/tabs-spin/`, `mods/pane-spin/` | Copies of Herdr's tab strip and pane header with the same status icons and character spinner as the Agents list. |
 | `layouts/my-main.json` | A copy of Herdr's `main` layout that uses the mods above and the `ghostty` theme. |
-| `keys.example.json` | My full key bindings: Cmd+P opens the command palette; Cmd+Shift+P and Cmd+Shift+W open `picker-title`; Cmd+Up/Down switch spaces, Cmd+Left/Right switch tabs, Cmd+[ / ] move between panes left/right, Cmd+Shift+[ / ] up/down, Cmd+W closes the pane, Cmd+R / Cmd+Shift+R rename the tab / space, Cmd+Ctrl+W closes the space. Merged into `keys.json` key by key; bindings not listed here stay. |
+| `keys.example.json` | My full key bindings: Cmd+P opens the command palette; Cmd+Shift+P and Cmd+Shift+W open `picker-title`; Cmd+Up/Down switch spaces, Cmd+Left/Right switch tabs, Cmd+Shift+Left/Right switch machines (`spaces-fold`), Cmd+[ / ] move between panes left/right, Cmd+Shift+[ / ] up/down, Cmd+W closes the pane, Cmd+R / Cmd+Shift+R rename the tab / space, Cmd+Ctrl+W closes the space. Merged into `keys.json` key by key; bindings not listed here stay. |
 | `themes/ghostty.json` | Ghostty's default color scheme (background `#282c34`, its 16 ANSI colors), plus fixed status colors: working blue `#7aa6da`, done green `#b9ca4a`, needs-you red `#d54e53`. |
 | `settings.example.json` | Look settings merged into `settings.json`: theme, Maple Mono NF CN at 13 px for terminals, PingFang SC for the interface, light weight (300, since Herdr draws text heavier than Ghostty), programming ligatures on. |
 
@@ -22,8 +22,8 @@ A set of customizations for the [Herdr](https://herdr.dev) desktop app (the herd
 
 - **Grouped by space** by default, each row showing the agent's session title (e.g. Claude Code's terminal title) instead of the folder name.
 - **Within each space**, agents sort by urgency, then by latest activity: needs you, done, working, idle; in each of those, the most recent status change comes first. Spaces keep their order.
+- **Only the agents of the machine whose tab is open in Spaces show.** Agents on other machines fold away; pinned agents and agents that need you stay visible.
 - In the Priority view, rows show **only the title**, without the space name, so the title is no longer cut off. Pinned rows in the grouped view still add the space name after the title, dimmed.
-- **Folding a remote machine in Spaces folds its agents too.** Pinned agents and agents that need you stay visible.
 - The working spinner is a character spinner, 8-dot braille `⣾⣽⣻⢿⡿⣟⣯⣷` in Maple Mono NF CN at 16 px bold, instead of a turning ring icon. It uses Herdr's native `.frames()` (90 ms a frame), so it costs no timer. The search picker, tab strip and pane header use the same spinner.
 
 ### Status icons, the same everywhere
@@ -84,15 +84,15 @@ Apache License 2.0, the same license as Herdr, whose shipped mods these files ar
   - 默认按空间分组，每行显示会话标题，不再显示文件夹名
   - 空间内先按状态排（Needs you > Done > Working > Idle），同一状态下最近有变化的排在前面
   - Priority 视图里标题在前、空间名在后
-  - 在 Spaces 里折叠远程机器时，这台机器上的会话也会一起收起；置顶的会话和需要你处理的会话不会被藏起来
   - 运行中改为字符转圈：8 点盲文 `⣾⣽⣻⢿⡿⣟⣯⣷`，Maple Mono NF CN 16px 加粗，用 Herdr 原生的 `.frames()`（每帧 90ms），不占定时器
   - 完成显示绿色圆圈勾，标题加粗（像未读邮件），看过后自动恢复
-- **`mods/spaces-fold/`**：Spaces 列表的副本，把哪些机器被折叠了共享给 Agents 列表；每个空间名字后面按 Agent 种类显示图标和数量（比如 Claude Code 2 个、agy 1 个），颜色取其中最紧急的状态；不是 main/master 的分支名和领先/落后提交数放在名字下面的第二行；每台机器的标题行字更大、更亮，放在带边框的底条上：机器图标放在带颜色的小方块里（本机蓝色、远程机器紫色、断开时灰色），连接状态圆点贴在方块右下角，名字后面显示这台机器上有几个空间；展开的机器连同它的空间用一个框框住，框的颜色跟机器的颜色一致
+  - 只显示 Spaces 里当前打开的机器标签上的 agent，其他机器的收起来；置顶的和需要你处理的不会被藏起来
+- **`mods/spaces-fold/`**：Spaces 列表的副本。连上本机以外的机器后，机器变成顶部的一排**标签页**（Local 在前，远程机器在后），一次只显示选中机器的空间，外面套一个跟机器同色的框：本机蓝色、远程机器紫色、断开时灰色。每个标签有机器图标和连接状态圆点；选中的标签显示空间数，没选中的标签在那台机器上有 agent 需要你或已完成时显示 `!` 或 `✓`。当前空间换到另一台机器时，标签自动跟过去；点标签只切换显示，不切换空间。`Cmd+Shift+←/→` 切到上一台/下一台机器，并跳到那台机器上次用的空间。Spaces 旁边的 `+` 在选中的机器上新建空间。Agents 列表里没选中的机器上的 agent 会一起收起。每个空间名字后面按 Agent 种类显示图标和数量（比如 Claude Code 2 个、agy 1 个），颜色取其中最紧急的状态；不是 main/master 的分支名和领先/落后提交数放在名字下面的第二行
 - **`mods/picker-title/`**：搜索框的副本。没命名的标签页和顶部标签栏一样显示 Agent 标题，不再显示编号，也能按标题搜索
 - **`mods/tabs-spin/`、`mods/pane-spin/`**：顶部标签栏和 pane 标题栏的副本，状态图标和字符转圈与 Agents 列表一致
 - **`mods/workspace-chrome-title/`**：侧栏顶部和底部的副本，只改了一处：放大镜按钮打开 `picker-title`
 - **`layouts/my-main.json`**：使用上面这些 mod 和 ghostty 主题的布局
-- **`keys.example.json`**：我的完整快捷键。`Cmd+P` 打开命令面板；`Cmd+Shift+P`、`Cmd+Shift+W` 打开 `picker-title`；`Cmd+↑/↓` 切换空间，`Cmd+←/→` 切换标签，`Cmd+[ / ]` 左右切换窗格，`Cmd+Shift+[ / ]` 上下切换窗格，`Cmd+W` 关闭窗格，`Cmd+R` / `Cmd+Shift+R` 重命名标签 / 空间，`Cmd+Ctrl+W` 关闭空间。安装时按键逐条合并进 `keys.json`，这里没列的快捷键保持不变
+- **`keys.example.json`**：我的完整快捷键。`Cmd+P` 打开命令面板；`Cmd+Shift+P`、`Cmd+Shift+W` 打开 `picker-title`；`Cmd+↑/↓` 切换空间，`Cmd+←/→` 切换标签，`Cmd+Shift+←/→` 切换机器（`spaces-fold`），`Cmd+[ / ]` 左右切换窗格，`Cmd+Shift+[ / ]` 上下切换窗格，`Cmd+W` 关闭窗格，`Cmd+R` / `Cmd+Shift+R` 重命名标签 / 空间，`Cmd+Ctrl+W` 关闭空间。安装时按键逐条合并进 `keys.json`，这里没列的快捷键保持不变
 - **`themes/ghostty.json`**：Ghostty 默认配色，并固定了状态颜色：运行中蓝 `#7aa6da`、完成绿 `#b9ca4a`、需要你红 `#d54e53`
 - **状态图标统一**：每种状态有自己的形状，不只靠颜色。需要你是 `Needs you` 标签或 `!`；完成是绿色勾（窗格标题是绿色 `Done` 标签，Spaces 收起时是 `✓`）；运行中是盲文字符转圈；空闲是暗色空心圈。Agents 列表、标签栏、窗格标题、Spaces、搜索框都一样
 - **`settings.example.json`**：外观设置，终端字体为 Maple Mono NF CN，字号 13，界面字体为苹方（PingFang SC），字重 300（Herdr 渲染比 Ghostty 偏粗），开启编程连字
