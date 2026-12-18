@@ -117,10 +117,11 @@ export default class Spaces extends View {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     // spaces-fold: the open machine tab, and the space used last on each machine (for Cmd+Shift+Left/Right).
-    try { const tab = JSON.parse(localStorage.getItem("machines.tab") ?? "null"); this.tab = typeof tab === "string" ? tab : undefined; } catch { this.tab = undefined; }
+    try { const saved = localStorage.getItem("machines.tab"); const tab = saved == null ? undefined : JSON.parse(saved); this.tab = typeof tab === "string" || tab === null ? tab : undefined; } catch { this.tab = undefined; }
     try { this.lastSpace = JSON.parse(localStorage.getItem("machines.last") ?? "{}") ?? {}; } catch { this.lastSpace = {}; }
     this.tabs = null;
     localStorage.removeItem("machines.folded");
+    setShared("machines.folded", null); // spaces-fold: replaced by machines.tabs
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -140,7 +141,7 @@ export default class Spaces extends View {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
-    if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
+    if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now) || now < (this.revealUntil ?? 0)) cx.notify();
   }
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
@@ -394,15 +395,14 @@ export default class Spaces extends View {
     const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       this.tabs = null;
-      this.publishFolded([]);
-      if (loading(null) && !rows.length) return [loadingRow(null)];
+      this.publishTabs(null);
+      if (loading(null) && !rows.length) return { rows: [loadingRow(null)] };
       this.activeAt = rows.findIndex(r => r.w.active);
-      return rows.map(draw);
+      return { rows: rows.map(draw) };
     }
     const names = [null, ...remote];
     this.tabs = names;
     const open = this.openTab(names);
-    this.publishFolded(names.filter(n => n !== open));
     const info = names.map((m) => {
       const repair = this.reconnecting[m];
       const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
@@ -420,6 +420,7 @@ export default class Spaces extends View {
         hue: !connected ? t.dim : m ? MARK.ansi5 : MARK.ansi4,
       };
     });
+    this.publishTabs({ open, list: info.map(x => ({ m: x.m, connected: x.connected })) });
     const at = info.find(x => x.m === open);
     const frame = at.hue + "80";
     const dot = (x, ring) => div().absolute().right(-3).bottom(-3).size(8).rounded(4).border_2().border_color(ring).bg(x.connected ? t.ansi2 : t.dim);
@@ -479,40 +480,40 @@ export default class Spaces extends View {
         .child(div().relative().flex_none().child(svg(`mods/workspace-chrome/${x.m ? "server" : "monitor"}.svg`).size(13).text_color(x.m === open ? x.hue : t.dim)).child(dot(x, t.chrome)))
         .when(x.m !== open && Boolean(mark(x)), el => el.child(div().absolute().top(0).right(3).child(mark(x))))));
       const rule = h_flex().flex_none().justify_center().py(4).child(div().w(18).h(1).bg(t.border));
-      if (first >= 0) this.activeAt = icons.length + 1 + first;
-      return [...icons, rule, ...body];
+      if (first >= 0) this.activeAt = first;
+      return { band: v_flex().flex_none().children([...icons, rule]), rows: body };
     }
 
-    // The band: a tab per machine. The open one shows its name and space count; when there are
-    // more than three machines, the others show only their icon.
-    const roomy = names.length <= 3;
+    // The band: a tab per machine, all the same width, so switching moves nothing. The open one shows
+    // its name and space count; the others show their name too when there's room.
+    // Names on the other tabs only when they'd fit: three machines in a sidebar 290 px or wider.
+    const roomy = names.length <= 3 && (find(layout(), "sidebar")?.size?.px ?? 300) >= 290;
     const tab = (x) => {
       const on = x.m === open;
       const tile = div().relative().size(18).flex_none().rounded(5).bg(x.hue + "40").flex().items_center().justify_center()
         .child(svg(`mods/workspace-chrome/${x.m ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(x.hue))
         .child(dot(x, t.chrome));
-      return h_flex().id(`machine-${x.m ?? "local"}`).h(26).min_w(0).px(6).gap(6).items_center().rounded(6).cursor_pointer()
+      return h_flex().id(`machine-${x.m ?? "local"}`).flex_1().min_w(0).h(26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
         .tooltip(describe(x))
-        .when(on, el => el.flex_shrink(0).max_w(160).bg(x.hue + "38").text_color(t.foreground).font_semibold())
-        .when(!on, el => el.flex_shrink(1).when(roomy, el => el.max_w(120)).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)))
+        .when(on, el => el.bg(x.hue + "38").text_color(t.foreground).font_semibold())
+        .when(!on, el => el.text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)))
         .on_click(pick(x))
         .child(tile)
         .when(on || roomy, el => el.child(div().min_w(0).truncate().child(x.m ?? "Local"))) // the tooltip says "This computer"
         .when(on && x.mine.length > 0, el => el.child(div().flex_none().text_size(11).font_weight(400).text_color(t.dim).child(String(x.mine.length))))
         .when(!on, el => el.when(Boolean(mark(x)), el => el.child(mark(x))));
     };
-    const band = h_flex().id("machine-tabs").flex_none().mt(4).h(34).px(4).gap(3).items_center().text_size(12.5)
+    // The band stays put above the list (it takes the place of the "Spaces" title), with the
+    // new-space button at its end; the list scrolls in a frame under it.
+    const plus = div().id("space-new").size(24).flex_none().flex().items_center().justify_center().rounded(6)
+      .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(`New space on ${open ?? "this computer"}`)
+      .on_click(() => run("space.new", { machine: open ?? "" })).child(svg("mods/workspace-chrome/plus.svg").size(14));
+    const band = h_flex().id("machine-tabs").flex_none().mx(8).mt(8).h(36).px(4).gap(3).items_center().text_size(12.5)
       .rounded_t(8).border_1().border_b(0).border_color(frame).bg(at.hue + "1a")
-      .children(info.map(tab));
-    // The frame under the band: each row in a slice of it (sides; the last one closes it), so the
-    // list's direct children stay one per row.
-    const slice = (el, i) => v_flex().flex_none().border_x(1).border_color(frame).bg(at.hue + "0d").px(4)
-      .when(i === 0, s => s.pt(4))
-      .when(i === body.length - 1, s => s.pb(4).mb(4).border_b(1).rounded_b(8))
-      .child(el);
-    if (!body.length) return [band.rounded_b(8).border_b(1)];
-    if (first >= 0) this.activeAt = 1 + notes.length + first;
-    return [band, ...body.map(slice)];
+      .children(info.map(tab))
+      .child(plus);
+    if (first >= 0) this.activeAt = notes.length + first;
+    return { band, hue: at.hue, frame, rows: body };
   }
 
   // spaces-fold: which machine's tab is open. It moves to the active space's machine whenever the
@@ -531,22 +532,30 @@ export default class Spaces extends View {
         if (!first || this.tab === undefined) this.setTab(here);
       }
     }
-    if (this.tab === undefined || !names.includes(this.tab)) this.tab = names.includes(this.followed) ? this.followed : null;
+    // The agents list asks for a machine by setting shared("machines.open") (a click on its header).
+    // Only a change counts: a value this copy just wrote may not read back until the next render.
+    const asked = shared("machines.open");
+    const seen = JSON.stringify(asked ?? null);
+    if (this.seenAsked !== undefined && seen !== this.seenAsked && asked && typeof asked === "object" && "m" in asked && names.includes(asked.m) && asked.m !== this.tab) this.setTab(asked.m);
+    this.seenAsked = seen;
+    if (this.tab === undefined || !names.includes(this.tab)) this.setTab(names.includes(this.followed) ? this.followed : null);
     return this.tab;
   }
 
-  // spaces-fold: the machines whose tab isn't open, for the agents list to fold their agents.
-  // Only when it changes: setting it re-renders every mod.
-  publishFolded(list) {
-    const key = JSON.stringify(list);
-    if (key === this.publishedFolded) return;
-    this.publishedFolded = key;
-    setShared("machines.folded", list);
+  // spaces-fold: the machines, in tab order, and which one is open, for the agents list to split by
+  // (null: one machine, no tabs). Only when it changes: setting it re-renders every mod.
+  publishTabs(tabs) {
+    const key = JSON.stringify(tabs);
+    if (key === this.publishedTabs) return;
+    this.publishedTabs = key;
+    setShared("machines.tabs", tabs);
   }
 
   setTab(m) {
     this.tab = m;
     localStorage.setItem("machines.tab", JSON.stringify(m));
+    const asked = shared("machines.open");
+    if (!asked || asked.m !== m) setShared("machines.open", { m });
   }
 
   // spaces-fold: Cmd+Shift+Left/Right. Opens the machine before or after, and goes to the space
@@ -707,14 +716,25 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     this.byAgent = agentGroups(agents()); // spaces-fold: read once per render, used by every row
-    const list = this.grouped(t, collapsed);
+    const { band, hue, frame, rows: list } = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
     if (active !== this.revealed || this.activeAt !== this.revealedAt) {
       this.revealed = active;
       this.revealedAt = this.activeAt;
-      if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
+      this.revealUntil = Date.now() + 1000; // spaces-fold: the framed list may not be laid out yet: try again for a moment
     }
+    if (this.activeAt >= 0 && Date.now() < (this.revealUntil ?? 0)) this.scroll.scroll_to_item(this.activeAt);
+    const scroller = v_flex().id("spaces-list").min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+      // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
+      .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
+      .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+      .children(list);
+    // spaces-fold: with machine tabs, the tabs are the title and the list scrolls in a frame under them.
+    if (band && !collapsed) return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
+      .child(band)
+      .child(v_flex().flex_shrink(1).min_h(0).mx(8).mb(10).border_1().border_t(0).border_color(frame).rounded_b(8).bg(hue + "0d").pt(4).pb(4)
+        .child(scroller.flex_shrink(1).px(4)));
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
@@ -722,10 +742,7 @@ export default class Spaces extends View {
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .when(Boolean(this.tabs), el => el.tooltip(`New space on ${this.tab ?? "this computer"}`)) // spaces-fold: on the open machine tab
           .on_click(() => run("space.new", this.tabs ? { machine: this.tab ?? "" } : {})).child(svg("mods/workspace-chrome/plus.svg").size(14))))
-      .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
-        // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
-        .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
-        .children(list));
+      .when(Boolean(band), el => el.child(band))
+      .child(scroller.flex_1().pb(14));
   }
 }

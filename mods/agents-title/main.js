@@ -238,17 +238,29 @@ export default class Agents extends View {
     // it, it gets no row of its own, unless it's pinned.
     const nested = new Set(collapsed ? [] : list.flatMap((a) => this.tree(all, a.address).map((s) => s.t.address)));
     list = list.filter((a) => a.pinned || !nested.has(a.address));
-    // agents-title: machines whose tab isn't open in the Spaces list (spaces-fold publishes them) fold their
-    // agents too; pinned agents and ones that need you stay. This computer is null, as in spaces.
-    const foldedMachines = new Set(shared("machines.folded") ?? []);
-    if (foldedMachines.size) list = list.filter((a) => a.pinned || a.status === "blocked" || !foldedMachines.has(a.address.includes("/") ? a.address.split("/")[0] : null));
+    // agents-title: once Spaces shows machine tabs (spaces-fold publishes them in machines.tabs), the list
+    // holds the open machine's agents; from other machines only pinned ones and ones that need you or
+    // are done ("elsewhere"), so their news still shows. A tab strip on top counts each machine's agents.
+    // This computer is null, as in spaces.
+    const machineOf = (a) => (a.address.includes("/") ? a.address.split("/")[0] : null);
+    const tabsInfo = shared("machines.tabs");
+    const split = Array.isArray(tabsInfo?.list) && tabsInfo.list.length > 1;
+    const openMachine = split ? (tabsInfo.open ?? null) : null;
+    const everyone = list;
+    let elsewhere = [];
+    if (split) {
+      elsewhere = everyone.filter((a) => !a.pinned && machineOf(a) !== openMachine && (a.status === "blocked" || a.status === "done"));
+      list = everyone.filter((a) => a.pinned || machineOf(a) === openMachine);
+    }
+    const elsewhereSet = new Set(elsewhere.map((a) => a.address));
     const tabCounts = new Map();
-    for (const a of list) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
+    for (const a of [...list, ...elsewhere]) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const byPriority = sort.id === "priority";
     // A helper's done is its own row's news: it doesn't pull a working parent out of Working.
     const kidRank = (k) => { const s = kidStatus(k, this.listed); return RANK[s === "done" ? "idle" : s] ?? 0; };
-    const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => kidRank(s.t)))]));
+    const urgency = new Map([...list, ...elsewhere].map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => kidRank(s.t)))]));
     const rankOf = (a) => urgency.get(a.address);
+    elsewhere.sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     const pinned = list.filter((a) => a.pinned);
     const rest = list.filter((a) => !a.pinned);
@@ -259,7 +271,7 @@ export default class Agents extends View {
       for (const a of rest) if (!spaceAt.has(a.space)) spaceAt.set(a.space, spaceAt.size);
       rest.sort((x, y) => spaceAt.get(x.space) - spaceAt.get(y.space) || rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
     }
-    list = [...pinned, ...rest];
+    list = [...pinned, ...elsewhere, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
     const withKids = (a, i) => {
@@ -301,7 +313,7 @@ export default class Agents extends View {
     // Read the pane snapshot once: every host read copies the whole list into JS.
     const leads = leadPanes(panes());
     const tabs = new Map(spaces().flatMap(s => s.tabs).map(tab => [tab.id, tab]));
-    const labels = new Map(list.map(a => {
+    const labels = new Map(list.map(a => { // list holds elsewhere too
       const tab = tabs.get(a.tab);
       const many = tabCounts.get(a.tab) > 1;
       return [a.address, tab ? title(many ? { ...tab, named: false } : tab, many ? a : leads.get(a.tab)) : (a.title || a.program?.name || "")];
@@ -317,8 +329,9 @@ export default class Agents extends View {
     const row = (a, i, subs = []) => {
       const pic = icon(a.program, 16, t.foreground);
       const more = detail.get(a.address);
-      // An agent on another machine (`vps/t7`) says which.
-      const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
+      // An agent on another machine (`vps/t7`) says which. agents-title: under machine tabs, an agent from
+      // elsewhere says which (this computer too), and one on the open machine needn't.
+      const machine = elsewhereSet.has(a.address) ? machineOf(a) ?? "Local" : split && machineOf(a) === openMachine ? null : machineOf(a);
       if (collapsed) {
         return h_flex()
           .id(`ag-${a.address}`)
@@ -357,7 +370,7 @@ export default class Agents extends View {
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
-      const full = byPriority || isPinned;
+      const full = byPriority || isPinned || elsewhereSet.has(a.address);
       // agents-title: the title, not the space, names a full row
       const name = full ? more ?? (a.space_name || label(a)) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
       return h_flex()
@@ -397,6 +410,7 @@ export default class Agents extends View {
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
     // space are next to each other in agents(), so neighbours make a group.
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
+    if (elsewhere.length) groups.push({ id: "elsewhere", label: "Other machines", status: null, members: elsewhere }); // agents-title
     for (const a of rest) {
       const r = rankOf(a) || RANK.idle;
       const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
@@ -435,6 +449,64 @@ export default class Agents extends View {
       ? list.flatMap(withKids)
       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
 
+    // agents-title: the machine tabs, under the title, in step with the Spaces tabs (a click opens that
+    // machine in both). Each counts its machine's agents that need you (!), are done (✓) or work (⣾);
+    // all tabs are the same width, as in Spaces.
+    const sortButton = () => div()
+      .id("ag-sort")
+      .text_size(11)
+      .text_color(t.dim)
+      .hover((s) => s.text_color(t.foreground))
+      .on_click(() => openOverlay({ mod: "agents-title", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
+      .tooltip(`Sort agents: ${sort.label}`)
+      .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14));
+    const hueOf = (x) => (!x.connected ? t.dim : x.m ? "#8b7cf6" : "#5b8def");
+    const openInfo = split ? tabsInfo.list.find((x) => x.m === openMachine) ?? tabsInfo.list[0] : null;
+    const hue = openInfo ? hueOf(openInfo) : null;
+    const frame = hue ? hue + "80" : null;
+    const counts = (m) => {
+      const mine = everyone.filter((a) => machineOf(a) === m);
+      const n = (st) => mine.filter((a) => a.status === st).length;
+      return [
+        n("blocked") && h_flex().flex_none().gap(1).items_center().font_bold().text_color(t.blocked).child("!").child(String(n("blocked"))),
+        n("done") && h_flex().flex_none().gap(2).items_center().text_color(t.done).child(svg("mods/workspace-chrome/circle-check.svg").size(11)).child(String(n("done"))),
+        n("working") && h_flex().flex_none().gap(1).items_center().text_color(t.working)
+          .child(div().text_size(13).font_family("Maple Mono NF CN").font_weight(700).frames(SPIN, 90).child(SPIN[0])).child(String(n("working"))),
+      ].filter(Boolean);
+    };
+    // It takes the place of the "Agents" title, with the sort button at its end, lined up with the Spaces tabs.
+    const tally = (m) => {
+      const mine = everyone.filter((a) => machineOf(a) === m);
+      const parts = [["blocked", "need you"], ["done", "done"], ["working", "working"]]
+        .map(([st, word]) => [mine.filter((a) => a.status === st).length, word]).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
+      return parts.length ? ` (${parts.join(", ")})` : "";
+    };
+    // When a tab's name and counts won't fit on one line, the counts go under the name, on every tab
+    // so the strip stays even. A guess from the sidebar's width: about 7 px a letter, 22 px a count.
+    const tabWidth = ((find(layout(), "sidebar")?.size?.px ?? 300) - 16 - 8 - 24 - 3 * tabsInfo?.list?.length) / Math.max(1, tabsInfo?.list?.length ?? 1);
+    const tall = split && tabsInfo.list.some((x) => 10 + 18 + 5 + [...(x.m ?? "Local")].length * 7 + counts(x.m).length * 22 > tabWidth);
+    const strip = split && !collapsed ? h_flex().id("agent-machines").flex_none().mx(8).mt(10).h(tall ? 48 : 36).px(4).gap(3).items_center().text_size(12)
+      .rounded_t(8).border_1().border_b(0).border_color(frame).bg(hue + "1a")
+      .children(tabsInfo.list.map((x) => {
+        const on = x.m === openMachine;
+        const c = counts(x.m).map((e) => e.font_weight(400));
+        const name = div().min_w(0).truncate().child(x.m ?? "Local");
+        const tile = div().relative().size(18).flex_none().rounded(5).bg(hueOf(x) + "40").flex().items_center().justify_center()
+          .child(svg(`mods/workspace-chrome/${x.m ? "server" : "monitor"}.svg`).size(12).flex_none().text_color(hueOf(x)))
+          .child(div().absolute().right(-3).bottom(-3).size(8).rounded(4).border_2().border_color(t.chrome).bg(x.connected ? t.ansi2 : t.dim));
+        return h_flex().id(`agm-${x.m ?? "local"}`).flex_1().min_w(0).h(tall ? 40 : 26).px(5).gap(5).items_center().rounded(6).cursor_pointer()
+          .tooltip(`${x.m ?? "This computer"}: ${everyone.filter((a) => machineOf(a) === x.m).length} agents` + tally(x.m))
+          .when(on, (el) => el.bg(hueOf(x) + "38").text_color(t.foreground).font_semibold())
+          .when(!on, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click(() => setShared("machines.open", { m: x.m })))
+          .child(tile)
+          .when(!tall, (el) => el.child(name).children(c))
+          .when(tall, (el) => el.child(v_flex().flex_1().min_w(0).gap(1).justify_center()
+            .child(name)
+            .child(h_flex().h(14).gap(6).items_center().text_size(11).children(c))));
+      }))
+      .child(h_flex().size(24).flex_none().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover)).child(sortButton())) : null;
+
     return v_flex()
       .size_full()
       .min_h(0)
@@ -442,7 +514,7 @@ export default class Agents extends View {
       .border_t(1)
       .border_color(t.border)
       .text_size(13)
-      .when(!collapsed, (el) =>
+      .when(!collapsed && !strip, (el) =>
         el.child(
           h_flex()
             .px(16)
@@ -453,22 +525,18 @@ export default class Agents extends View {
             .items_center()
             .justify_between()
             .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
-            .child(
-              div()
-                .id("ag-sort")
-                .text_size(11)
-                .text_color(t.dim)
-                .hover((s) => s.text_color(t.foreground))
-                .on_click(() => openOverlay({ mod: "agents-title", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
-                .tooltip(`Sort agents: ${sort.label}`)
-                .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
-            ),
+            .child(sortButton()),
         ),
       )
-      .when(list.length === 0 && !collapsed, (el) =>
+      .when(list.length === 0 && !collapsed && !strip, (el) =>
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
-      .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows))
+      .when(Boolean(strip), (el) => el
+        .child(strip)
+        .child(v_flex().flex_shrink(1).min_h(0).mx(8).mb(8).border_1().border_t(0).border_color(frame).rounded_b(8).bg(hue + "0d").py(4)
+          .when(list.length === 0, (el) => el.child(div().px(8).py(4).text_size(12).text_color(t.dim).child(`No agents on ${openMachine ?? "this computer"}.`)))
+          .child(v_flex().id("ag-list").flex_shrink(1).min_h(0).px(4).overflow_y_scrollbar().mode("always").children(rows))))
+      .when(!strip, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows)))
       .when(collapsed, (el) =>
         el.child(
           h_flex()
