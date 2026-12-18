@@ -3,5 +3,15 @@
   "cloned_from": {
     "name": "workspace-chrome",
     "version": "0.1.18"
-  }
+  },
+  "palette": [
+    {
+      "title": "Add machine",
+      "command": "mod.open",
+      "args": {
+        "name": "machine-add"
+      },
+      "words": "ssh remote server host connect"
+    }
+  ]
 }

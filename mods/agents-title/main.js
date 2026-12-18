@@ -2,7 +2,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, updates } from "herdr";
 const SPIN = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"]; // 8-dot braille spinner: fuller than the 6-dot one, so it reads at sidebar size
 
 function find(node, id) {
@@ -539,6 +539,15 @@ export default class Agents extends View {
       .when(!strip, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows)))
       .when(collapsed, (el) =>
         el.child(
+          // agents-title: on the rail, Settings sits above » (the sidebar has no footer any more).
+          h_flex().h(28).items_center().justify_center().child(
+            div().id("rail-settings").relative().text_color(t.dim).hover((s) => s.text_color(t.foreground)).cursor_pointer()
+              .tooltip(updates().app.ready ? "Settings · an update is ready" : "Settings")
+              .on_click(() => run("app.settings"))
+              .child(svg("mods/workspace-chrome/settings.svg").size(14))
+              .when(Boolean(updates().app.ready), (el) => el.child(div().absolute().top(-2).right(-3).size(6).rounded_full().bg(t.accent))),
+          ),
+        ).child(
           h_flex()
             .h(28)
             .items_center()

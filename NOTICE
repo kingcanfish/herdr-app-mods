@@ -32,6 +32,9 @@ Changes:
 
 - mods/workspace-chrome-title/main.js (from Herdr's `workspace-chrome` mod)
   - The sidebar search button opens `picker-title` instead of `picker`.
+  - No footer: Settings is a gear in the header (in agents-title's rail
+    footer when collapsed), and mod.json adds an Add machine entry to the
+    command palette. layouts/my-main.json drops the sidebar-footer block.
 
 - mods/tabs-spin/main.js (from Herdr's `tabs` mod) and
   mods/pane-spin/main.js (from Herdr's `pane` mod)
