@@ -331,7 +331,10 @@ export default class Agents extends View {
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which. agents-title: under machine tabs, an agent from
       // elsewhere says which (this computer too), and one on the open machine needn't.
-      const machine = elsewhereSet.has(a.address) ? machineOf(a) ?? "Local" : split && machineOf(a) === openMachine ? null : machineOf(a);
+      // A pinned one under machine tabs says which too: the pinned block is any machine's.
+      const machine = elsewhereSet.has(a.address) || (split && a.pinned) ? machineOf(a) ?? "Local" : split && machineOf(a) === openMachine ? null : machineOf(a);
+      // agents-title: under machine tabs, going to an agent opens its machine's tabs too.
+      const go = () => { if (split) setShared("machines.open", { m: machineOf(a) }); run("pane.focus", { pane: a.pane }); };
       if (collapsed) {
         return h_flex()
           .id(`ag-${a.address}`)
@@ -344,7 +347,7 @@ export default class Agents extends View {
           .gap(4)
           .when(a.focused, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
-          .on_click(() => run("pane.focus", { pane: a.pane }))
+          .on_click(go)
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
@@ -389,7 +392,7 @@ export default class Agents extends View {
           else if (this.hovered === a.address) this.hovered = null;
           cx.notify();
         })
-        .on_click(() => run("pane.focus", { pane: a.pane }))
+        .on_click(go)
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
@@ -409,7 +412,8 @@ export default class Agents extends View {
 
     // Groups in list order: spaces (grouped) or priority sections. Agents of a
     // space are next to each other in agents(), so neighbours make a group.
-    const groups = pinned.length ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
+    // agents-title: under machine tabs, pinned agents get a block of their own above the tabs instead.
+    const groups = pinned.length && (!split || collapsed) ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }] : [];
     if (elsewhere.length) groups.push({ id: "elsewhere", label: "Other machines", status: null, members: elsewhere }); // agents-title
     for (const a of rest) {
       const r = rankOf(a) || RANK.idle;
@@ -448,6 +452,15 @@ export default class Agents extends View {
     const rows = collapsed
       ? list.flatMap(withKids)
       : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+    // agents-title: the pinned block: any machine's pinned agents, each saying which machine, in a
+    // plain frame of its own above the machine tabs, so it doesn't read as the open machine's.
+    const pinBlock = split && !collapsed && pinned.length ? v_flex().id("ag-pinned").flex_none().mx(8).mt(10).px(4).pb(4)
+      .rounded(8).border_1().border_color(t.border).bg(t.hover)
+      .child(h_flex().h(26).px(8).gap(6).items_center().text_size(11).font_medium().text_color(t.dim)
+        .child(svg("mods/workspace-chrome/pin.svg").size(12).flex_none())
+        .child("Pinned")
+        .child(div().child(String(pinned.length))))
+      .children(pinned.flatMap(withKids)) : null;
 
     // agents-title: the machine tabs, under the title, in step with the Spaces tabs (a click opens that
     // machine in both). Each counts its machine's agents that need you (!), are done (✓) or work (⣾);
@@ -485,7 +498,7 @@ export default class Agents extends View {
     // so the strip stays even. A guess from the sidebar's width: about 7 px a letter, 22 px a count.
     const tabWidth = ((find(layout(), "sidebar")?.size?.px ?? 300) - 16 - 8 - 24 - 3 * tabsInfo?.list?.length) / Math.max(1, tabsInfo?.list?.length ?? 1);
     const tall = split && tabsInfo.list.some((x) => 10 + 18 + 5 + [...(x.m ?? "Local")].length * 7 + counts(x.m).length * 22 > tabWidth);
-    const strip = split && !collapsed ? h_flex().id("agent-machines").flex_none().mx(8).mt(10).h(tall ? 48 : 36).px(4).gap(3).items_center().text_size(12)
+    const strip = split && !collapsed ? h_flex().id("agent-machines").flex_none().mx(8).mt(pinBlock ? 8 : 10).h(tall ? 48 : 36).px(4).gap(3).items_center().text_size(12)
       .rounded_t(8).border_1().border_b(0).border_color(frame).bg(hue + "1a")
       .children(tabsInfo.list.map((x) => {
         const on = x.m === openMachine;
@@ -503,7 +516,7 @@ export default class Agents extends View {
           .when(!tall, (el) => el.child(name).children(c))
           .when(tall, (el) => el.child(v_flex().flex_1().min_w(0).gap(1).justify_center()
             .child(name)
-            .child(h_flex().h(14).gap(6).items_center().text_size(11).children(c))));
+            .when(c.length > 0, (el) => el.child(h_flex().h(14).gap(6).items_center().text_size(11).children(c))))); // nothing to count: the name sits in the middle
       }))
       .child(h_flex().size(24).flex_none().items_center().justify_center().rounded(6).hover((s) => s.bg(t.hover)).child(sortButton())) : null;
 
@@ -532,9 +545,10 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .when(Boolean(strip), (el) => el
+        .when(Boolean(pinBlock), (el) => el.child(pinBlock))
         .child(strip)
         .child(v_flex().flex_shrink(1).min_h(0).mx(8).mb(8).border_1().border_t(0).border_color(frame).rounded_b(8).bg(hue + "0d").py(4)
-          .when(list.length === 0, (el) => el.child(div().px(8).py(4).text_size(12).text_color(t.dim).child(`No agents on ${openMachine ?? "this computer"}.`)))
+          .when(rows.length === 0, (el) => el.child(div().px(8).py(4).text_size(12).text_color(t.dim).child(`No agents on ${openMachine ?? "this computer"}.`)))
           .child(v_flex().id("ag-list").flex_shrink(1).min_h(0).px(4).overflow_y_scrollbar().mode("always").children(rows))))
       .when(!strip, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows)))
       .when(collapsed, (el) =>

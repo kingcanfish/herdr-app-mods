@@ -22,7 +22,7 @@ A set of customizations for the [Herdr](https://herdr.dev) desktop app (the herd
 
 - **Grouped by space** by default, each row showing the agent's session title (e.g. Claude Code's terminal title) instead of the folder name.
 - **Within each space**, agents sort by urgency, then by latest activity: needs you, done, working, idle; in each of those, the most recent status change comes first. Spaces keep their order.
-- **Split by machine, in step with the Spaces tabs.** In place of the Agents title, lined up with the Spaces tabs (the sort button at the end), a tab per machine counts its agents that need you (`!`), are done (`✓`) or are working (`⣾`) (under the name when they don't fit beside it); clicking one opens that machine in both lists. The list shows the open machine's agents; from other machines, the ones that need you or are done stay, under **Other machines**, each saying which machine, so you see their news without switching. Pinned agents always stay.
+- **Split by machine, in step with the Spaces tabs.** In place of the Agents title, lined up with the Spaces tabs (the sort button at the end), a tab per machine counts its agents that need you (`!`), are done (`✓`) or are working (`⣾`) (under the name when they don't fit beside it); clicking one opens that machine in both lists. The list shows the open machine's agents; from other machines, the ones that need you or are done stay, under **Other machines**, each saying which machine, so you see their news without switching. Pinned agents, from any machine, sit in a block of their own above the tabs, each saying which machine. Going to an agent from another machine opens that machine's tabs.
 - In the Priority view, rows show **only the title**, without the space name, so the title is no longer cut off. Pinned rows in the grouped view still add the space name after the title, dimmed.
 - The working spinner is a character spinner, 8-dot braille `⣾⣽⣻⢿⡿⣟⣯⣷` in Maple Mono NF CN at 16 px bold, instead of a turning ring icon. It uses Herdr's native `.frames()` (90 ms a frame), so it costs no timer. The search picker, tab strip and pane header use the same spinner.
 
@@ -86,7 +86,7 @@ Apache License 2.0, the same license as Herdr, whose shipped mods these files ar
   - Priority 视图里标题在前、空间名在后
   - 运行中改为字符转圈：8 点盲文 `⣾⣽⣻⢿⡿⣟⣯⣷`，Maple Mono NF CN 16px 加粗，用 Herdr 原生的 `.frames()`（每帧 90ms），不占定时器
   - 完成显示绿色圆圈勾，标题加粗（像未读邮件），看过后自动恢复
-  - 按机器分开，和 Spaces 的标签联动：Agents 标题换成和 Spaces 对齐的一排机器标签（排序按钮放在末尾），每台机器一个标签，显示它上面需要你（`!`）、已完成（`✓`）、运行中（`⣾`）的数量（右边放不下时放到名字下面），点一下两边一起切过去。列表显示当前机器的 agent；其他机器上需要你或已完成的 agent 放在「Other machines」里，并标出是哪台机器，不用切过去也能看到动静。置顶的 agent 始终显示
+  - 按机器分开，和 Spaces 的标签联动：Agents 标题换成和 Spaces 对齐的一排机器标签（排序按钮放在末尾），每台机器一个标签，显示它上面需要你（`!`）、已完成（`✓`）、运行中（`⣾`）的数量（右边放不下时放到名字下面），点一下两边一起切过去。列表显示当前机器的 agent；其他机器上需要你或已完成的 agent 放在「Other machines」里，并标出是哪台机器，不用切过去也能看到动静。置顶的 agent 不管在哪台机器，都放在机器标签上方单独的一块里，并标出机器；点其他机器上的 agent，两边的机器标签会一起切过去
 - **`mods/spaces-fold/`**：Spaces 列表的副本。连上本机以外的机器后，机器变成顶部的一排**标签页**（Local 在前，远程机器在后），标签页取代了 Spaces 标题，固定在顶部，列表滚动时也看得见，每个标签宽度一样，切换时位置不变；一次只显示选中机器的空间，外面套一个跟机器同色的框：本机蓝色、远程机器紫色、断开时灰色。每个标签有机器图标和连接状态圆点；选中的标签显示空间数，没选中的标签在那台机器上有 agent 需要你或已完成时显示 `!` 或 `✓`。当前空间换到另一台机器时，标签自动跟过去；点标签只切换显示，不切换空间。`Cmd+Shift+←/→` 切到上一台/下一台机器，并跳到那台机器上次用的空间。标签栏末尾的 `+` 在选中的机器上新建空间。Agents 列表有同样的机器标签，并和这里联动。每个空间名字后面按 Agent 种类显示图标和数量（比如 Claude Code 2 个、agy 1 个），颜色取其中最紧急的状态；不是 main/master 的分支名和领先/落后提交数放在名字下面的第二行
 - **`mods/picker-title/`**：搜索框的副本。没命名的标签页和顶部标签栏一样显示 Agent 标题，不再显示编号，也能按标题搜索
 - **`mods/tabs-spin/`、`mods/pane-spin/`**：顶部标签栏和 pane 标题栏的副本，状态图标和字符转圈与 Agents 列表一致

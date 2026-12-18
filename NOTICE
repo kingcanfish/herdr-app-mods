@@ -13,7 +13,8 @@ Changes:
     latest status change.
   - With machine tabs from shared("machines.tabs") (spaces-fold), shows a
     tab per machine with status counts, lists the open machine's agents,
-    and from other machines only pinned, blocked and done agents.
+    and from other machines only blocked and done agents; pinned agents
+    from any machine sit in their own block above the tabs.
   - In priority/pinned rows, the agent's title leads and the space name
     follows, dimmed.
   - The working spinner turns every 2000 ms instead of 900 ms.

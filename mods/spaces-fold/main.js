@@ -526,8 +526,11 @@ export default class Spaces extends View {
         this.lastSpace[here ?? ""] = active.id;
         localStorage.setItem("machines.last", JSON.stringify(this.lastSpace));
       }
-      if (here !== this.followed) {
-        const first = this.followed === undefined;
+      // Any move to another space (or the same space chosen again after looking at another
+      // machine's tab: an agent clicked in the agents list) opens the active space's machine.
+      if (active.id !== this.followedSpace) {
+        const first = this.followedSpace === undefined;
+        this.followedSpace = active.id;
         this.followed = here;
         if (!first || this.tab === undefined) this.setTab(here);
       }
@@ -570,6 +573,7 @@ export default class Spaces extends View {
     const id = there.find(s => s.id === this.lastSpace[next ?? ""])?.id ?? there[0]?.id;
     if (id) {
       this.followed = next;
+      this.followedSpace = id;
       run("space.select", { id });
     }
   }
