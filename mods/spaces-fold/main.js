@@ -139,6 +139,7 @@ export default class Spaces extends View {
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
+    this.stay(sp); // spaces-fold: also when the sidebar isn't drawn
     const due = this.due(now, sp, panes());
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now) || now < (this.revealUntil ?? 0)) cx.notify();
@@ -494,7 +495,9 @@ export default class Spaces extends View {
   // spaces-fold: which machine's tab is open. It moves to the active space's machine whenever the
   // active space moves to another machine; otherwise it stays where it was clicked.
   openTab(names) {
-    const active = spaces().find(s => s.active);
+    const sp = spaces();
+    if (this.stay(sp) && names.includes(this.tab)) return this.tab; // on its way back: don't follow it to the other machine
+    const active = sp.find(s => s.active);
     if (active) {
       const here = active.machine ?? null;
       if (this.lastSpace[here ?? ""] !== active.id) {
@@ -518,6 +521,27 @@ export default class Spaces extends View {
     this.seenAsked = seen;
     if (this.tab === undefined || !names.includes(this.tab)) this.setTab(names.includes(this.followed) ? this.followed : null);
     return this.tab;
+  }
+
+  // spaces-fold: when the shown space closes, Herdr shows the next one in its list, and under a
+  // machine's bottom space that is the first space of the next machine. Go to the one above
+  // instead, so closing a space never leaves its machine while that machine has another space.
+  // This is after the fact, so the other machine flashes by: the keys that close go through
+  // tabs-spin, which moves first (this covers the rest: a shell's exit, the menu).
+  // True when it sent the app back.
+  stay(sp) {
+    const active = sp.find(s => s.active);
+    const was = this.stood;
+    if (!active) return false;
+    const m = active.machine ?? null;
+    this.stood = { id: active.id, m, order: sp.filter(s => (s.machine ?? null) === m).map(s => s.id) };
+    if (!was || active.id === was.id || m === was.m || sp.some(s => s.id === was.id)) return false;
+    const left = new Set(sp.filter(s => (s.machine ?? null) === was.m).map(s => s.id));
+    const i = was.order.indexOf(was.id);
+    const id = [...was.order.slice(0, i).reverse(), ...was.order.slice(i + 1)].find(x => left.has(x));
+    if (!id) return false;
+    run("space.select", { id });
+    return true;
   }
 
   // spaces-fold: the machines, in tab order, and which one is open, for the agents list to split by

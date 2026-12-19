@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, focused, run, openOverlay, nextCommand, theme, window, shared, layout, settings } from "herdr";
 const SPIN = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"]; // 8-dot braille spinner: fuller than the 6-dot one, so it reads at sidebar size
 
 function find(node, id) {
@@ -29,7 +29,23 @@ function label(tab, lead) {
 }
 
 export default class Tabs extends View {
-  init() {
+  init(_props, cx) {
+    // tabs-spin: the keys that close (see closePane). They live here, not in the Spaces list,
+    // because a hidden sidebar's mods don't run and the key would do nothing.
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        if (c === "close-pane") this.closePane();
+        else if (c === "close-space") this.closeSpace();
+        else if (c === "close-now" && this.closing) {
+          const { id, up } = this.closing;
+          this.closing = null;
+          if (spaces().some(x => x.id === up)) run("space.select", { id: up });
+          run("space.close", { id, confirmed: true });
+        }
+        cx.notify();
+      }
+    });
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
@@ -86,6 +102,42 @@ export default class Tabs extends View {
     if (this.panels[space.id] === now) return;
     this.panels[space.id] = now;
     localStorage.setItem("panels", JSON.stringify(this.panels));
+  }
+
+  // tabs-spin: when the shown space closes, Herdr shows the next one in its list, and under a
+  // machine's bottom space that is the first space of the next machine. spaces-fold goes back to
+  // the space above, but only after the other machine has flashed by. So the keys that close
+  // (Cmd+W, Cmd+Ctrl+W: "tabs-spin.close-pane" and "tabs-spin.close-space" in keys.json) come
+  // here instead: for a machine's bottom space, it asks as Herdr does, then shows the
+  // space above and closes the bottom one behind it. Everything else closes as Herdr does.
+  above(sp, id) {
+    const s = sp.find(x => x.id === id);
+    if (!s) return null;
+    const mine = sp.filter(x => (x.machine ?? null) === (s.machine ?? null));
+    return mine.length > 1 && mine[mine.length - 1].id === id ? mine[mine.length - 2].id : null;
+  }
+
+  closePane() {
+    const f = focused(), sp = spaces();
+    const s = sp.find(x => x.id === f?.space && x.active);
+    const last = s && f.pane && (s.tabs ?? []).length === 1 && panes().filter(p => p.tab === s.tabs[0].id).length === 1;
+    const up = last ? this.above(sp, s.id) : null;
+    if (!up) { run("pane.close"); return; }
+    this.closeSpace(); // a space's last pane closes the space, and Herdr asks first
+  }
+
+  closeSpace() {
+    const sp = spaces();
+    const s = sp.find(x => x.active);
+    const up = s ? this.above(sp, s.id) : null;
+    if (!up) { run("space.close"); return; }
+    this.closing = { id: s.id, up };
+    const tabs = (s.tabs ?? []).length;
+    openOverlay({ mod: "confirm", kind: "dialog", width: 420, height: 170, props: {
+      title: "Close space?",
+      detail: `"${s.name}" and its ${tabs === 1 ? "tab" : `${tabs} tabs`} will close, and every program in it will end.`,
+      command: { name: "tabs-spin.close-now" },
+    } });
   }
 
   render() {
