@@ -455,9 +455,9 @@ export default class Agents extends View {
         .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
         .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
         .child(div().flex_1())
-        .when(!open, (el) => el
-          .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
-          .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
+        .when(!open && !byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
+        // agents-title: the chevron stays when open too (pointing down), so the group can be folded again.
+        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim));
     };
     const rows = collapsed
       ? list.flatMap(withKids)
@@ -562,8 +562,8 @@ export default class Agents extends View {
         .when(Boolean(pinBlock), (el) => el.child(pinBlock))
         .child(v_flex().flex_shrink(1).min_h(0).mx(8).mt(6).mb(8).border_1().border_color(frame).rounded(8).bg(hue + "0d").py(4)
           .when(rows.length === 0, (el) => el.child(div().px(8).py(4).text_size(12).text_color(t.dim).child(`No agents on ${openMachine ?? "this computer"}.`)))
-          .child(v_flex().id("ag-list").flex_shrink(1).min_h(0).px(4).overflow_y_scrollbar().mode("always").children(rows))))
-      .when(!strip, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows)))
+          .child(v_flex().id("ag-list").flex_shrink(1).min_h(0).px(4).overflow_y_scrollbar().mode("scrolling") /* agents-title: only while the list scrolls */.children(rows))))
+      .when(!strip, (el) => el.child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("scrolling") /* agents-title: only while the list scrolls */.children(rows)))
       .when(collapsed, (el) =>
         el.child(
           // agents-title: on the rail, Settings sits above » (the sidebar has no footer any more).

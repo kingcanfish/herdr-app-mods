@@ -704,7 +704,7 @@ export default class Spaces extends View {
       this.revealUntil = Date.now() + 1000; // spaces-fold: the framed list may not be laid out yet: try again for a moment
     }
     if (this.activeAt >= 0 && Date.now() < (this.revealUntil ?? 0)) this.scroll.scroll_to_item(this.activeAt);
-    const scroller = v_flex().id("spaces-list").min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+    const scroller = v_flex().id("spaces-list").min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("scrolling") /* spaces-fold: only while the list scrolls */.track_scroll(this.scroll)
       // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
       .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
       .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
